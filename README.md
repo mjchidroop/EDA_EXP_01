@@ -53,153 +53,402 @@ To perform dataset understanding, data cleaning, exploratory data analysis (EDA)
 ## Program
 
 ```python
+
+# ============================================================
+# EXPERIMENT 1: EXPLORATORY DATA ANALYSIS (EDA) ON IPL DATASET
+# ============================================================
+
+# 1. IMPORT LIBRARIES AND LOAD DATASET
+
 import pandas as pd
-import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
 
-df = pd.read_csv("matches.csv")
+url = "https://raw.githubusercontent.com/mjchidroop/EDA_EXP_01/main/matches.csv"
 
-# 1. Dataset Understanding
-print("Rows and Columns:", df.shape)
-df.head()
+df = pd.read_csv(url)
 
-# 2. Columns and Data Types
-print(df.dtypes)
+print("Dataset Shape:", df.shape)
+display(df.head())
+print("Data Types:\n", df.dtypes)
+print("Columns:", df.columns.tolist())
 
-# 3. Primary Key Verification
-print("Is 'id' unique?", df["id"].is_unique)
-print("Duplicate IDs:", df["id"].duplicated().sum())
 
-# 4. Data Cleaning
-print(df.isnull().sum())
-df["city"] = df["city"].fillna("Unknown")
-before = df.shape[0]
-df = df.drop_duplicates()
-after = df.shape[0]
-print("Duplicates removed:", before - after)
-print("Missing in city:", df["city"].isnull().sum())
+# ============================================================
+# 2. DATASET UNDERSTANDING
+# ============================================================
 
-# 5. Matches per Season
-matches_per_season = df.groupby("season")["id"].count().sort_values(ascending=False)
+print("\n--- DATASET UNDERSTANDING ---")
+
+print("Number of Rows and Columns:", df.shape)
+print("Column Names:\n", df.columns.tolist())
+print("Data Types:\n", df.dtypes)
+
+print("Unique Match IDs:", df['id'].nunique())
+print("Are IDs Unique:", df['id'].is_unique)
+
+print("\nDataset Information:")
+df.info()
+
+print("\nStatistical Summary:")
+display(df.describe(include='all'))
+
+
+# ============================================================
+# 3. DATA CLEANING
+# ============================================================
+
+print("\n--- DATA CLEANING ---")
+
+print("Missing Values Before Cleaning:\n", df.isnull().sum())
+
+# Fill missing city values using the most frequent city for each venue
+df['city'] = df.groupby('venue')['city'].transform(
+    lambda x: x.fillna(
+        x.mode().iloc[0] if not x.mode().empty else 'Unknown'
+    )
+)
+
+df['city'] = df['city'].fillna('Unknown')
+
+# Remove duplicate records
+df.drop_duplicates(inplace=True)
+
+print("\nMissing Values After Cleaning:\n", df.isnull().sum())
+print("Duplicate Records:", df.duplicated().sum())
+
+print("Dataset Shape After Cleaning:", df.shape)
+
+
+# ============================================================
+# 4. SEASON-WISE AND TEAM-WISE ANALYSIS
+# ============================================================
+
+print("\n--- A. MATCHES PLAYED IN EACH SEASON ---")
+
+matches_per_season = df['season'].value_counts().sort_index()
+
 print(matches_per_season)
-print("Highest:", matches_per_season.idxmax(), "->", matches_per_season.max())
 
-# 6. Top 5 Winning Teams
-top5_teams = df["winner"].value_counts().head(5)
-print(top5_teams)
+matches_per_season.plot(
+    kind='bar',
+    figsize=(10, 5),
+    title='Matches Played Per IPL Season'
+)
 
-# 7. CSK Wins
-csk_wins = df[df["winner"] == "Chennai Super Kings"]
-print(csk_wins[["id", "season", "team1", "team2", "winner", "venue"]].head())
-print("Total CSK wins:", csk_wins.shape[0])
+plt.xlabel("Season")
+plt.ylabel("Number of Matches")
+plt.show()
 
-# 8. Toss Decision Frequency & Percentage
-toss_counts = df["toss_decision"].value_counts()
-toss_pct = (df["toss_decision"].value_counts(normalize=True) * 100).round(2)
-print(pd.DataFrame({"Count": toss_counts, "Percentage": toss_pct}))
-print("Most preferred:", toss_counts.idxmax())
 
-# 9. Season-wise Toss Decisions
-toss_cross = pd.crosstab(df["season"], df["toss_decision"])
-print(toss_cross)
-print(toss_cross.idxmax(axis=1))
+# B. TOP 5 WINNING TEAMS
 
-# 10. Top 5 Venues
-top5_venues = df["venue"].value_counts().head(5)
-print(top5_venues)
+print("\n--- TOP 5 WINNING TEAMS ---")
 
-# 11. Largest Winning Margin
-margin_col = "result_margin" if "result_margin" in df.columns else "margin"
-df["win_margin"] = df[margin_col].fillna(0)
-print("Largest margin match:")
-print(df.loc[df["win_margin"].idxmax(),
-             ["id", "season", "team1", "team2", "winner",
-              "result", margin_col, "win_margin"]])
-print("\nTop 10:")
-print(df.sort_values("win_margin", ascending=False).head(10)
-        [["id", "season", "winner", "result", margin_col, "win_margin"]])
+wins = df['winner'].value_counts()
 
-# 12. Match Result Types
-print(df["result"].value_counts())
+print(wins.head(5))
 
-# 13. Datetime Conversion
-print("Before:", df["date"].dtype)
-df["date"] = pd.to_datetime(df["date"], errors="coerce")
-print("After :", df["date"].dtype)
+wins.head(5).plot(
+    kind='bar',
+    title='Top 5 Winning Teams'
+)
 
-# 14. Extract Year
-df["year"] = df["date"].dt.year
-print(df[["date", "year"]].head())
+plt.xlabel("Teams")
+plt.ylabel("Number of Wins")
+plt.show()
 
-# 15. Create win_type Column
-def get_win_type(row):
-    r = row["result"]
-    if r == "tie":       return "Tie"
-    if r == "no result": return "No Result"
-    if r == "runs":      return "Won by Runs"
-    if r == "wickets":   return "Won by Wickets"
-    return "Unknown"
 
-df["win_type"] = df.apply(get_win_type, axis=1)
-print(df[["id", "winner", "result", "win_type"]].head(10))
-print("\nwin_type counts:")
-print(df["win_type"].value_counts())
+# C. CHENNAI SUPER KINGS ANALYSIS
 
-# Final Verification
-print(df.shape)
-cols = [c for c in ["id", "date", "year", "win_margin", "win_type"] if c in df.columns]
-print(df[cols].head())
+print("\n--- CHENNAI SUPER KINGS ANALYSIS ---")
+
+csk_matches = df[
+    (df['team1'] == 'Chennai Super Kings') |
+    (df['team2'] == 'Chennai Super Kings')
+]
+
+csk = df[df['winner'] == 'Chennai Super Kings']
+
+print("Total CSK Matches:", len(csk_matches))
+print("Total CSK Wins:", len(csk))
+
+display(csk)
+
+
+# ============================================================
+# 5. TOSS ANALYSIS
+# ============================================================
+
+# A. TOSS DECISION FREQUENCY AND PERCENTAGE
+
+print("\n--- TOSS DECISION ANALYSIS ---")
+
+toss = df['toss_decision'].value_counts()
+
+print("Toss Decision Frequency:\n", toss)
+
+print(
+    "\nToss Decision Percentage:\n",
+    df['toss_decision'].value_counts(normalize=True) * 100
+)
+
+toss.plot(
+    kind='bar',
+    title='Toss Decision Analysis'
+)
+
+plt.xlabel("Toss Decision")
+plt.ylabel("Frequency")
+plt.show()
+
+
+# B. SEASON-WISE TOSS DECISIONS
+
+print("\n--- SEASON-WISE TOSS DECISIONS ---")
+
+toss_season = pd.crosstab(
+    df['season'],
+    df['toss_decision']
+)
+
+display(toss_season)
+
+print("Most Preferred Toss Decision Per Season:")
+print(toss_season.idxmax(axis=1))
+
+
+# ============================================================
+# 6. VENUE AND MATCH RESULT ANALYSIS
+# ============================================================
+
+# A. TOP 5 STADIUMS HOSTING MAXIMUM MATCHES
+
+print("\n--- TOP 5 IPL STADIUMS ---")
+
+venues = df['venue'].value_counts().head(5)
+
+print(venues)
+
+venues.plot(
+    kind='barh',
+    figsize=(10, 5),
+    title='Top 5 IPL Stadiums'
+)
+
+plt.xlabel("Number of Matches")
+plt.ylabel("Stadiums")
+plt.gca().invert_yaxis()
+plt.show()
+
+
+# B. LARGEST WINNING MARGIN AND TOP 10 MATCHES BY RUNS
+
+print("\n--- LARGEST WINNING MARGIN ---")
+
+top_runs = df[
+    (df['result'] == 'runs') &
+    (df['result_margin'].notna())
+].sort_values(
+    'result_margin',
+    ascending=False
+)
+
+print("Largest Winning Margin (Runs):")
+display(top_runs.head(1))
+
+print("Top 10 Matches by Winning Margin (Runs):")
+
+display(
+    top_runs[
+        ['season', 'team1', 'team2', 'winner',
+         'venue', 'result_margin']
+    ].head(10)
+)
+
+
+# C. MATCH RESULT FREQUENCY
+
+print("\n--- MATCH RESULT FREQUENCY ---")
+
+result_type = df['result'].value_counts().reindex(
+    ['runs', 'wickets', 'tie', 'no result'],
+    fill_value=0
+)
+
+result_type.index = [
+    'Won by Runs',
+    'Won by Wickets',
+    'Tie',
+    'No Result'
+]
+
+print(result_type)
+
+result_type.plot(
+    kind='bar',
+    title='IPL Match Result Analysis'
+)
+
+plt.xlabel("Match Result")
+plt.ylabel("Frequency")
+plt.show()
+
+
+# ============================================================
+# 7. DATE CONVERSION AND YEAR EXTRACTION
+# ============================================================
+
+print("\n--- DATE CONVERSION AND YEAR EXTRACTION ---")
+
+df['date'] = pd.to_datetime(
+    df['date'],
+    errors='coerce'
+)
+
+df['year'] = df['date'].dt.year
+
+print("Date Column Data Type:", df['date'].dtype)
+
+print("\nExtracted Years:")
+print(df[['date', 'year']].head())
+
+print("\nMatches Per Year:")
+print(df['year'].value_counts().sort_index())
+
+
+# ============================================================
+# 8. CREATE WIN TYPE
+# ============================================================
+
+print("\n--- WIN TYPE CREATION ---")
+
+df['win_type'] = 'No Result'
+
+df.loc[
+    df['result'] == 'runs',
+    'win_type'
+] = 'Won by Runs'
+
+df.loc[
+    df['result'] == 'wickets',
+    'win_type'
+] = 'Won by Wickets'
+
+df.loc[
+    df['result'] == 'tie',
+    'win_type'
+] = 'Tie'
+
+print(
+    df[
+        ['winner', 'result', 'result_margin', 'win_type']
+    ].head()
+)
+
+print("\nWin Type Distribution:")
+print(df['win_type'].value_counts())
+
+
+# ============================================================
+# 9. SAVE CLEANED DATASET
+# ============================================================
+
+print("\n--- SAVE CLEANED DATASET ---")
+
+df.to_csv(
+    'IPL_Cleaned.csv',
+    index=False
+)
+
+print("Cleaned Dataset Saved Successfully!")
+
+
+# ============================================================
+# 10. DOWNLOAD CLEANED DATASET
+# ============================================================
+
+print("\n--- DOWNLOAD CLEANED DATASET ---")
+
+from google.colab import files
+
+files.download('IPL_Cleaned.csv')
+
+print("IPL_Cleaned.csv Downloaded Successfully!")
+
+
+# ============================================================
+# FINAL EDA SUMMARY
+# ============================================================
+
+print("\n========== IPL EDA SUMMARY ==========")
+
+print(
+    "Season with Most Matches:",
+    df['season'].value_counts().idxmax()
+)
+
+print(
+    "\nMost Successful Team:",
+    wins.idxmax()
+)
+
+print(
+    "\nMost Preferred Toss Decision:",
+    toss.idxmax()
+)
+
+print(
+    "\nMost Popular Stadium:",
+    venues.idxmax()
+)
+
+if not top_runs.empty:
+    print(
+        "\nLargest Win by Runs:",
+        top_runs['result_margin'].max()
+    )
+else:
+    print("\nLargest Win by Runs: No data available")
+
+print("\nTotal CSK Wins:", len(csk))
+
+print("\nWin Type Distribution:")
+print(df['win_type'].value_counts())
+
+print("\n=====================================")
+print("IPL EDA EXPERIMENT COMPLETED SUCCESSFULLY!")
+
 ```
 
 ---
 
 ## Outputs:
-### Rows and Columns:  
-<img width="1757" height="383" alt="image" src="https://github.com/user-attachments/assets/bbc822bc-8055-49fe-8153-8c3c1cbfede6" />
+### IMPORT LIBRARIES AND LOAD DATASET:
+<img width="1783" height="739" alt="image" src="https://github.com/user-attachments/assets/4344f46e-e848-4e82-9d80-7c099c833031" />
 
-### Datatypes:  
-<img width="1850" height="372" alt="image" src="https://github.com/user-attachments/assets/cc01c290-8e78-4c5a-a61b-820a079194e0" />
+### Dataset Understanding:
+<img width="1793" height="505" alt="image" src="https://github.com/user-attachments/assets/a09063f3-f6d6-43fe-b08e-42d1977b685f" />
 
-### Primary key verification:  
-<img width="1859" height="59" alt="image" src="https://github.com/user-attachments/assets/5777bf1a-d91f-408e-b59a-a2db0a59b895" />
+### Data Cleaning:
+<img width="1768" height="737" alt="image" src="https://github.com/user-attachments/assets/3f16aaaa-6822-420d-87d1-a75db81b3543" />
 
-### Data Cleaning:  
-<img width="1847" height="393" alt="image" src="https://github.com/user-attachments/assets/d2a91cc5-2cc2-4eea-8144-21fe6691842f" />
+### Season-wise and Team-wise Analysis:
+<img width="841" height="513" alt="image" src="https://github.com/user-attachments/assets/8431a310-a04d-4bf5-a8fd-4a2c9dcc5e57" />
 
-### Matches per season:  
-<img width="1858" height="352" alt="image" src="https://github.com/user-attachments/assets/256ec3d2-9574-488b-9ee4-6000e825a4dd" />
+<img width="571" height="641" alt="image" src="https://github.com/user-attachments/assets/87bdea66-1b08-4c75-b6ad-57ecd67c10e5" />
 
-### Top five winning teams:  
-<img width="1861" height="136" alt="image" src="https://github.com/user-attachments/assets/330c6912-3c17-493d-80f6-96f35a078b39" />
+### Toss Analysis:
+<img width="571" height="471" alt="image" src="https://github.com/user-attachments/assets/ba964634-c49d-4aa9-93df-820a689c168b" />
 
-### CSK wins:  
-<img width="1857" height="263" alt="image" src="https://github.com/user-attachments/assets/9f96f58e-e983-46d7-957a-9f6d0e617701" />
+<img width="1117" height="470" alt="image" src="https://github.com/user-attachments/assets/1413d953-d9ff-441d-ae58-2035cda130fb" />
 
-### Toss Decision Frequency & Percentage:  
-<img width="1859" height="111" alt="image" src="https://github.com/user-attachments/assets/6c770024-2dc4-4989-ac67-0ce288cf96f2" />
 
-### Season-wise Toss Decisions:  
-<img width="1859" height="645" alt="image" src="https://github.com/user-attachments/assets/d67ae8c8-3eb7-4cf5-b660-6b6b6ef6dd35" />
+### Venue and Match Result Analysis:
+<img width="1117" height="470" alt="image" src="https://github.com/user-attachments/assets/042fc488-ef8e-49f7-bdf1-470117f38226" />
 
-### Top 5 Venues:  
-<img width="1869" height="145" alt="image" src="https://github.com/user-attachments/assets/93f1229b-730b-4ac9-b01e-51944971d078" />
+<img width="571" height="551" alt="image" src="https://github.com/user-attachments/assets/a2532cf8-508a-4830-8081-a934597dd7ba" />
 
-### Largest Winning Margin:  
-<img width="1861" height="602" alt="image" src="https://github.com/user-attachments/assets/2c1c0e85-5585-4378-98db-c85c380d04c4" />
-
-### Match Result Types:  
-<img width="1852" height="129" alt="image" src="https://github.com/user-attachments/assets/73b7ff39-8484-4ef2-b70d-ad154735f2d8" />
-
-### Datetime Conversion:  
-<img width="1861" height="125" alt="image" src="https://github.com/user-attachments/assets/5bf2fb10-aa48-4a14-86b3-7f652e9167bd" />
-
-### Extract Year:  
-<img width="1859" height="125" alt="image" src="https://github.com/user-attachments/assets/fb4ffa86-2191-460a-91c8-9931aef6299e" />
-
-### Create win_type Column:  
-<img width="1853" height="336" alt="image" src="https://github.com/user-attachments/assets/3f4d3c08-cc39-47dc-8138-c3b2f60bfce9" />
-
-### Verification:  
-<img width="1859" height="131" alt="image" src="https://github.com/user-attachments/assets/c88bb8c2-f021-43f6-bc5b-224a625cdb2b" />
 
 ## Result
 
